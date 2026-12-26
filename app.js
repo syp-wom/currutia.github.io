@@ -1,4 +1,4 @@
-/* Ritmo SyP - logica del tablero. Version 2026.10.28.1200 */
+/* Ritmo SyP - logica del tablero. Version 2026.12.25.2130 */
 function arrancar(DATOS, CODIGOS){
 
 
@@ -17,6 +17,12 @@ const clp = v => hay(v) ? '$' + techo(v).toLocaleString('es-CL') : '—';
 const clpCorto = v => v >= 1e6 ? '$' + (v / 1e6).toFixed(1).replace('.', ',') + 'M'
   : v >= 1e3 ? '$' + Math.round(v / 1e3) + ' mil' : clp(v);
 const cifra = (v, fmt) => !hay(v) ? null : (fmt === clp ? clpCorto(v) : n0(v));
+/* inicial del dia de la semana (L M M J V S D), para rotular los graficos por dia.
+   Se arma con el numero de dia, no con Date('AAAA-MM-DD'), que se lee como UTC
+   y en Chile correria la letra un dia hacia atras. */
+const DIA_LETRA = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
+const letraDia = f => { const p = String(f).split('-').map(Number);
+  return p.length < 3 ? '' : DIA_LETRA[new Date(p[0], p[1] - 1, p[2]).getDay()]; };
 
 const DIAS_MES = DATOS.diasMes || 30;
 /* puntaje del modelo comisional: es lo que se paga, así que tiene su propia
@@ -253,7 +259,7 @@ function grafDias(rows, sel){
   const paso = maxDia <= 10 ? 2 : maxDia <= 30 ? 5 : maxDia <= 80 ? 10 : 25;
   const tope = Math.ceil(maxDia * 1.15 / paso) * paso;   // aire para los totales
 
-  const W = 320, H = 152, ML = 26, MB = 22, MT = 8;
+  const W = 320, H = 162, ML = 26, MB = 32, MT = 8;   // MB deja sitio al dia y su letra
   const gw = W - ML, gh = H - MB - MT;
   const pasoX = gw / FECHAS.length;
   const bw = Math.min(30, pasoX * 0.62);
@@ -287,12 +293,14 @@ function grafDias(rows, sel){
       y="${(MT + gh - (totDia / tope) * gh - 5).toFixed(1)}" text-anchor="middle"
       fill="var(--ink)" font-size="9.5" font-weight="600"
       font-family="IBM Plex Mono, monospace">${n0(totDia)}</text>`;
-    col += `<text x="${(x + bw/2).toFixed(1)}" y="${H - 7}" text-anchor="middle"
-      fill="var(--muted)" font-size="9.5" font-family="IBM Plex Mono, monospace">${d.slice(8)}</text>`;
+    col += `<text x="${(x + bw/2).toFixed(1)}" y="${H - 18}" text-anchor="middle"
+      fill="var(--muted)" font-size="9.5" font-family="IBM Plex Mono, monospace">${d.slice(8)}</text>
+      <text x="${(x + bw/2).toFixed(1)}" y="${H - 7}" text-anchor="middle"
+        fill="var(--faint)" font-size="8.5" font-family="IBM Plex Mono, monospace">${letraDia(d)}</text>`;
     /* con un dia seleccionado cada columna es tocable y cambia el dia de la ficha */
     barras += !marca ? col
       : `<g class="tocable" data-fecha="${d}"><rect x="${(ML + pasoX*i).toFixed(1)}"
-          y="${MT}" width="${pasoX.toFixed(1)}" height="${(gh + 17).toFixed(1)}" rx="3"
+          y="${MT}" width="${pasoX.toFixed(1)}" height="${(gh + 28).toFixed(1)}" rx="3"
           fill="${marca.has(d) ? 'var(--surface-2)' : 'transparent'}"/>${col}</g>`;
   });
   return `<div class="tarjeta grafico">
@@ -814,6 +822,51 @@ function grafCumplimiento(items, titulo, nota, rot, opc){
   </div>`;
 }
 
+/* barras horizontales de VENTA (unidades o pesos), de mayor a menor. Responde
+   "quien mas ha vendido" de la linea que se esta mirando; el cumplimiento va en
+   el grafico de abajo. items: {nom, v, txt, est, ir} - v ordena, txt se muestra. */
+function grafVenta(items, titulo, nota, pie){
+  /* la tienda que lleva cero tambien se muestra, al final */
+  const vivos = items.filter(i => hay(i.v));
+  if (!vivos.some(i => i.v > 0)) return '';
+  const tot = vivos.reduce((a, i) => a + i.v, 0);
+  const max = Math.max(...vivos.map(i => i.v), 1);
+  /* el margen de la izquierda se estira con el nombre mas largo: los kioskos y
+     los nombres de dos palabras no caben en el margen fijo de los otros graficos */
+  const largo = Math.max(...vivos.map(i => String(i.nom).length));
+  const FILA = 26, MR = 56, W = 320, MT = 6;
+  const ML = Math.min(132, Math.max(96, largo * 5.4 + 10));
+  const H = MT + vivos.length * FILA + 6;
+  const gw = W - ML - MR;
+  const COL = {ok:'var(--good)', medio:'var(--warn)', mal:'var(--bad)'};
+  const barras = vivos.map((i, k) => {
+    const y = MT + k * FILA + 4;
+    const ancho = Math.max(i.v / max * gw, 2);
+    const ir = i.ir ? ` ${i.ir} class="tocable"` : '';
+    return `<g${ir}><title>${esc(i.nom)}: ${esc(i.txt)} · ${pct(i.v / tot)} de la venta</title>
+      <rect x="0" y="${y - 6}" width="${W}" height="${FILA}" fill="transparent"/>
+      <rect x="${ML}" y="${y}" width="${ancho.toFixed(1)}" height="15" rx="4"
+        fill="${COL[i.est] || 'var(--accent)'}"/>
+      <text x="${(ML - 8).toFixed(1)}" y="${y + 7.5}" text-anchor="end" dominant-baseline="middle"
+        fill="var(--ink)" font-size="10.5">${esc(i.nom)}</text>
+      <text x="${(ML + ancho + 6).toFixed(1)}" y="${y + 7.5}" dominant-baseline="middle"
+        fill="var(--ink)" font-size="10.5" font-weight="600"
+        font-family="IBM Plex Mono, monospace">${esc(i.txt)}</text>
+    </g>`;
+  }).join('');
+  const tocables = vivos.some(i => i.ir);
+  return `<div class="tarjeta graf">
+    <div class="seccion" style="margin-top:0"><h2>${esc(titulo)}</h2>
+      ${nota ? `<span class="nota">${esc(nota)}</span>` : ''}</div>
+    <svg viewBox="0 0 ${W} ${H}" role="img"
+      aria-label="${esc(titulo)}: venta acumulada del mes por fila, de mayor a menor">
+      ${barras}</svg>
+    <p class="pie">${pie || ''} El largo de la barra es lo vendido en el mes; el color viene del
+      cierre proyectado: verde sobre la meta, ámbar entre 85% y 100%, rojo bajo 85%.${
+      tocables ? ' Toca una barra para abrirla.' : ''}</p>
+  </div>`;
+}
+
 const NOM_CORTO = {postpago:'Postpago', consumer:'Consumer', business:'Business',
   portaPost:'Portabilidad', fibra:'Fibra', seguros:'Seguros', renovacion:'Renovación',
   accesorios:'Accesorios', womGo:'WOM GO', vtaEquipo:'Venta de equipo',
@@ -1013,7 +1066,7 @@ function grafAcumulado(rows, o, k, titulo){
     const q = porDia[f] || 0;
     ac += q;
     const fr = (dias[i] + desfase) / DIAS_MES;
-    return {d: dias[i], q, ac, cump: fr ? (ac / fr) / kk.meta : null};
+    return {d: dias[i], f, q, ac, cump: fr ? (ac / fr) / kk.meta : null};
   });
 
   const meta = kk.meta, proy = hay(kk.proyeccion) ? kk.proyeccion : ac;
@@ -1064,7 +1117,10 @@ function grafAcumulado(rows, o, k, titulo){
   /* el dia de venta, bajo cada barra */
   const diasBajoBarras = pts.map(p => `<text x="${X(p.d).toFixed(1)}" y="${(A0 + AH + 14).toFixed(1)}"
       text-anchor="middle" fill="var(--muted)" font-size="9"
-      font-family="IBM Plex Mono, monospace">${p.d}</text>`).join('');
+      font-family="IBM Plex Mono, monospace">${p.d}</text>
+    <text x="${X(p.d).toFixed(1)}" y="${(A0 + AH + 24).toFixed(1)}"
+      text-anchor="middle" fill="var(--faint)" font-size="8.5"
+      font-family="IBM Plex Mono, monospace">${letraDia(p.f)}</text>`).join('');
 
   /* la etiqueta de la linea de ritmo va sobre fondo opaco: si no, las barras
      altas de fin de mes la tapan */
@@ -1264,6 +1320,20 @@ function vistaLinea(){
   const conPct = k === 'portaPost';
   const f = meta && meta.fmt ? meta.fmt : n0;
 
+  /* venta acumulada del mes en esta línea, ordenada por cantidad: por sucursal en
+     el consolidado, por ejecutivo cuando hay una tienda elegida */
+  const itemsVenta = (enTotal
+    ? misSucursales().filter(s => hay(s[k]?.avance))
+        .map(s => ({nom: s.corto, v: s[k].avance, txt: cifra(s[k].avance, meta && meta.fmt),
+                    est: estado(s[k].cumpProy), ir: `data-alcance="${esc(s.corto)}"`}))
+    : misEjecutivos().filter(e => e.sucursal === a && hay(e[k]?.avance))
+        .map(e => ({nom: nomCorto(e.nombre), v: e[k].avance, txt: cifra(e[k].avance, meta && meta.fmt),
+                    est: estado(e[k].cumpProy), ir: `data-ejec="${esc(e.codigo || e.nombre)}"`})))
+    .sort((x, y) => y.v - x.v);
+  const grafVta = grafVenta(itemsVenta, 'Venta del mes',
+    `${nom} · ${enTotal ? itemsVenta.length + ' sucursales' : itemsVenta.length + ' ejecutivos'} · de mayor a menor`,
+    `Suma del mes en ${esc(nom)}: ${f(o[k] && o[k].avance)}.`);
+
   /* detalle por sucursal (solo en la vista de compañía) y por ejecutivo (siempre) */
   const detSuc = misSucursales().filter(s => hay(s[k]?.avance))
     .sort((x,y) => (y[k].cumpProy||0) - (x[k].cumpProy||0))
@@ -1301,6 +1371,7 @@ function vistaLinea(){
     <div class="lista">${tarjetaKpi(nom + (enTotal ? ' · ' + rotuloTotal() : ' · ' + a), o[k], meta && meta.fmt)}
       ${conPct ? tarjetaPctPorta(o) : ''}</div>
     ${grafAcumulado(filasAlcance(), o, k, nom + ' · tendencia')}
+    ${grafVta}
     ${grafAct}
     ${grafCumplimiento(items, 'Cierre proyectado', enTotal ? `${items.length} sucursales` : `${items.length} ejecutivos`)}
     ${enTotal ? `<div class="seccion"><h2>Detalle por sucursal</h2>
