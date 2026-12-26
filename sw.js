@@ -1,8 +1,8 @@
-/* Ritmo SyP - service worker 2026.11.06.1040
+/* Ritmo SyP - service worker 2026.12.25.2130
    Cascaron: cache primero y se refresca en segundo plano.
    datos.json y los meses: SIEMPRE la red primero; el cache solo cubre la falta de senal. */
-const V = 'ritmo-2026.11.06.1040';
-const CASCARON = ['./', './index.html', './app.js?v=2026.11.06.1040', './manifest.webmanifest',
+const V = 'ritmo-2026.12.25.2130';
+const CASCARON = ['./', './index.html', './app.js?v=2026.12.25.2130', './manifest.webmanifest',
                   './icono-192.png', './icono-512.png', './icono-180.png'];
 
 self.addEventListener('install', e => {
